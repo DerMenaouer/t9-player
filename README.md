@@ -15,9 +15,9 @@ A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subti
 
 ## Screenshots
 
-| Track List (`E:\Audio` / `E:\Podcasts`) | Now Playing & Synced `.srt` Lyrics |
-| :---: | :---: |
-| ![Track List](screenshots/list.png) | ![Now Playing](screenshots/playing.png) |
+| Track List (`E:\Audio` / `E:\Podcasts`), Now Playing & Synced `.srt` Lyrics |
+| :---: | 
+| ![Track List](listen.png) |
 
 ## Screen Size & Target Platform
 - **Tested Devices:** Nokia 210, Nokia 6300 (MediaTek Series 30+ MRE devices)
