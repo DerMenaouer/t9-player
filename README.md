@@ -3,7 +3,7 @@
 A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subtitle/lyrics display and instant time-jump seeking, built in native C for MediaTek Series 30+ feature phones (tested on the **Nokia 210** and **Nokia 6300** Series 30+, MRE SDK V3.0.00).
 
 ## Download
-- **Download [`t9-player.vxp`](t9-player.vxp)** — Before running it on a Series 30+ phone, get your SIM card's IMSI number (from SIM Card Info Android App) then sign the `.vxp` with it in [vxpatch](https://vxpatch.luxferre.top/), then copy it directly to your microSD card (`E:\Apps\t9-player.vxp`) and launch from your phone's file manager or Apps menu.
+- **Download [`t9-player.vxp`](t9-player.vxp)** — Before running it on a Series 30+ phone, get your SIM card's IMSI number (from SIM Card Info Android App) then sign the `.vxp` with it in [vxpatch](https://vxpatch.luxferre.top/), then copy the patched file directly to your microSD card (`E:\Apps\t9-player.vxp`) and launch from your phone's file manager or Apps menu.
 
 ## Top Features
 - **Dual Library Folders (`Audio` & `Podcasts`):** Recursively scans `E:\Audio\` and `E:\Podcasts\` (including subfolders), sorts tracks alphabetically, and switches between libraries with one keypress.
