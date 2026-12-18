@@ -20,6 +20,13 @@
 #define VM_AUDIO_VOLUME_MEDIA 0
 #endif
 
+#ifndef TURN_OFF_POWER_SAVING_MODE
+#define TURN_OFF_POWER_SAVING_MODE 1
+#endif
+#ifndef TURN_ON_POWER_SAVING_MODE
+#define TURN_ON_POWER_SAVING_MODE 0
+#endif
+
 /* ---------------- Global State ---------------- */
 VMINT layer_hdl[1];
 static VMUINT8 *buffer = NULL;
@@ -36,6 +43,7 @@ static AudBookmarkRecord g_bm_cache[MAX_BOOKMARKS];
 static int g_ui_mode = UI_MODE_LIST;
 static int g_dark_mode = 1;
 static int g_folder_mode = FOLDER_AUDIO;
+static int g_keep_screen_on = 0;
 
 /* Playlist State */
 static TrackEntry g_tracks[MAX_TRACKS];
@@ -91,7 +99,7 @@ static void start_track_at(int index, VMUINT start_ms);
 static void save_audio_bookmark(void);
 
 /* ============================================================================
- * Theme, Font & Path Helpers
+ * Theme, Font, Backlight & Path Helpers
  * ============================================================================ */
 
 static VMUINT16 get_bg_color(void) { return g_dark_mode ? VM_COLOR_BLACK : VM_COLOR_WHITE; }
@@ -105,6 +113,21 @@ static VMINT get_line_height(void) {
 static void apply_media_audio_profile(void) {
     vm_audio_set_volume_type(VM_AUDIO_VOLUME_MEDIA);
     vm_set_volume(g_volume);
+}
+
+static void set_backlight_awake(int keep_on) {
+    if (keep_on != g_keep_screen_on) {
+        g_keep_screen_on = keep_on;
+        vm_switch_power_saving_mode(keep_on ? TURN_OFF_POWER_SAVING_MODE : TURN_ON_POWER_SAVING_MODE);
+    }
+}
+
+static void update_backlight_policy(void) {
+    int want_on = (layer_hdl[0] != -1 &&
+                   g_ui_mode == UI_MODE_PLAYING &&
+                   g_play_state == PLAY_STATE_PLAYING &&
+                   g_has_srt && g_show_lyrics);
+    set_backlight_awake(want_on);
 }
 
 static void create_auto_full_path_name(VMWSTR result, VMWSTR fname) {
@@ -656,7 +679,7 @@ static VMINT start_segment_slice(VMUINT target_ms, VMUINT exact_byte, VMUINT sli
     if (g_dur_ms == 0 || g_mp3_file_size <= g_mp3_data_offset) return VM_AUDIO_FAILED;
 
     g_is_seeking = 1;
-    if (layer_hdl[0] != -1) redraw_ui();
+    redraw_ui();
 
     audio_bytes = g_mp3_file_size - g_mp3_data_offset;
     if (exact_byte >= g_mp3_data_offset && exact_byte < g_mp3_file_size) {
@@ -746,7 +769,7 @@ static void audio_play_cb(VMINT result) {
             start_segment_slice(0, g_seg_end_byte, SEG_LONG_MS) == VM_AUDIO_SUCCEED) {
             apply_media_audio_profile();
             g_play_state = PLAY_STATE_PLAYING;
-            if (layer_hdl[0] != -1) redraw_ui();
+            redraw_ui();
             return;
         }
         g_using_seg_file = 0;
@@ -760,15 +783,15 @@ static void audio_play_cb(VMINT result) {
         } else {
             g_play_state = PLAY_STATE_STOPPED;
         }
-        if (layer_hdl[0] != -1) redraw_ui();
+        redraw_ui();
     } else if (result == VM_AUDIO_RESULT_INTERRUPT) {
         sync_current_time();
         g_play_state = PLAY_STATE_INTERRUPTED;
         save_audio_bookmark();
-        if (layer_hdl[0] != -1) redraw_ui();
+        redraw_ui();
     } else if (result == VM_AUDIO_RESULT_INTERRUPT_RESUME && g_play_state == PLAY_STATE_INTERRUPTED) {
         resume_or_restart_current();
-        if (layer_hdl[0] != -1) redraw_ui();
+        redraw_ui();
     }
 }
 
@@ -833,7 +856,12 @@ static void ui_timer_cb(VMINT tid) {
     if (g_play_state == PLAY_STATE_PLAYING && !g_is_seeking) {
         sync_current_time();
         if (g_dirty_save || ++g_unsaved_ticks >= 15) save_audio_bookmark();
-        if (g_ui_mode == UI_MODE_PLAYING && layer_hdl[0] != -1) redraw_ui();
+        if (g_ui_mode == UI_MODE_PLAYING && layer_hdl[0] != -1) {
+            redraw_ui();
+            if (g_keep_screen_on) {
+                vm_switch_power_saving_mode(TURN_OFF_POWER_SAVING_MODE);
+            }
+        }
     }
 }
 
@@ -1057,6 +1085,7 @@ static void draw_jump_overlay(void) {
 }
 
 static void redraw_ui(void) {
+    update_backlight_policy();
     if (layer_hdl[0] == -1) return;
     if (g_ui_mode == UI_MODE_LIST) draw_track_list();
     else if (g_ui_mode == UI_MODE_PLAYING) draw_now_playing();
@@ -1069,6 +1098,7 @@ static void redraw_ui(void) {
 
 static void stop_and_exit(void) {
     save_audio_bookmark();
+    set_backlight_awake(0);
     vm_audio_stop(NULL);
     vm_audio_stop_all();
     vm_exit_app();
@@ -1142,11 +1172,13 @@ void handle_sysevt(VMINT message, VMINT param) {
         case VM_MSG_INACTIVE:
             save_audio_bookmark();
             set_ui_timer(0);
+            set_backlight_awake(0);
             if (layer_hdl[0] != -1) { vm_graphic_delete_layer(layer_hdl[0]); layer_hdl[0] = -1; }
             break;
         case VM_MSG_QUIT:
             save_audio_bookmark();
             set_ui_timer(0);
+            set_backlight_awake(0);
             vm_audio_stop(NULL);
             vm_audio_stop_all();
             if (g_interrupt_hdl != 0) { vm_audio_clear_interrupt_callback(g_interrupt_hdl); g_interrupt_hdl = 0; }
@@ -1169,23 +1201,23 @@ void handle_keyevt(VMINT event, VMINT keycode) {
         if (digit >= 0) {
             g_jump_digits[g_jump_cursor] = digit;
             if (g_jump_cursor < 5) g_jump_cursor++;
-            draw_jump_overlay();
+            redraw_ui();
         } else if (keycode == VM_KEY_LEFT || keycode == VM_KEY_NUM4) {
             if (g_jump_cursor > 0) g_jump_cursor--;
-            draw_jump_overlay();
+            redraw_ui();
         } else if (keycode == VM_KEY_RIGHT || keycode == VM_KEY_NUM6) {
             if (g_jump_cursor < 5) g_jump_cursor++;
-            draw_jump_overlay();
+            redraw_ui();
         } else if (keycode == VM_KEY_RIGHT_SOFTKEY) {
             g_ui_mode = UI_MODE_PLAYING;
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_OK) {
             VMUINT hh = (VMUINT)(g_jump_digits[0] * 10 + g_jump_digits[1]);
             VMUINT mm = (VMUINT)(g_jump_digits[2] * 10 + g_jump_digits[3]);
             VMUINT ss = (VMUINT)(g_jump_digits[4] * 10 + g_jump_digits[5]);
             g_ui_mode = UI_MODE_PLAYING;
             seek_to_ms(((hh * 3600U) + (mm * 60U) + ss) * 1000U);
-            draw_now_playing();
+            redraw_ui();
         }
         return;
     }
@@ -1194,7 +1226,7 @@ void handle_keyevt(VMINT event, VMINT keycode) {
     if (g_ui_mode == UI_MODE_PLAYING) {
         if (keycode == VM_KEY_LEFT_SOFTKEY || keycode == VM_KEY_LEFT) {
             g_ui_mode = UI_MODE_LIST;
-            draw_track_list();
+            redraw_ui();
         } else if (keycode == VM_KEY_RIGHT_SOFTKEY) {
             stop_and_exit();
         } else if (keycode == VM_KEY_OK || keycode == VM_KEY_NUM5) {
@@ -1208,40 +1240,40 @@ void handle_keyevt(VMINT event, VMINT keycode) {
             } else if (g_playing_idx >= 0) {
                 start_track_at(g_playing_idx, g_cur_ms);
             }
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_STAR) {
             g_show_lyrics = !g_show_lyrics;
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_POUND) {
             g_dark_mode = !g_dark_mode;
             g_dirty_save = 1;
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_NUM7) {
             seek_relative_ms(-(VMINT)SEEK_STEP_MS);
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_NUM9) {
             seek_relative_ms((VMINT)SEEK_STEP_MS);
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_NUM0) {
             memset(g_jump_digits, 0, sizeof(g_jump_digits));
             g_jump_cursor = 0;
             g_ui_mode = UI_MODE_JUMP;
-            draw_jump_overlay();
+            redraw_ui();
         } else if (keycode == VM_KEY_UP && g_volume < 6) {
             g_volume++;
             apply_media_audio_profile();
             g_dirty_save = 1;
-            draw_now_playing();
+            redraw_ui();
         } else if (keycode == VM_KEY_DOWN && g_volume > 0) {
             g_volume--;
             apply_media_audio_profile();
             g_dirty_save = 1;
-            draw_now_playing();
+            redraw_ui();
         } else if ((keycode == VM_KEY_NUM4 || keycode == VM_KEY_NUM6) && g_track_count > 0) {
             int base = (g_playing_idx >= 0) ? g_playing_idx : g_list_sel;
             int step = (keycode == VM_KEY_NUM6) ? 1 : (g_track_count - 1);
             start_track_at((base + step) % g_track_count, 0);
-            draw_now_playing();
+            redraw_ui();
         }
         return;
     }
@@ -1251,35 +1283,35 @@ void handle_keyevt(VMINT event, VMINT keycode) {
         if (g_num_len < 4) {
             g_num_buf[g_num_len++] = (char)('0' + digit);
             g_num_buf[g_num_len] = '\0';
-            draw_track_list();
+            redraw_ui();
         }
     } else if (keycode == VM_KEY_RIGHT_SOFTKEY) {
         if (g_num_len > 0) {
             g_num_buf[--g_num_len] = '\0';
-            draw_track_list();
+            redraw_ui();
         } else {
             stop_and_exit();
         }
     } else if (keycode == VM_KEY_LEFT_SOFTKEY) {
         g_folder_mode = (g_folder_mode == FOLDER_AUDIO) ? FOLDER_PODCASTS : FOLDER_AUDIO;
         scan_current_folder();
-        draw_track_list();
+        redraw_ui();
     } else if (keycode == VM_KEY_DOWN && g_track_count > 0) {
         g_list_sel = (g_list_sel + 1) % g_track_count;
-        draw_track_list();
+        redraw_ui();
     } else if (keycode == VM_KEY_UP && g_track_count > 0) {
         g_list_sel = (g_list_sel - 1 + g_track_count) % g_track_count;
-        draw_track_list();
+        redraw_ui();
     } else if (keycode == VM_KEY_STAR && g_track_count > 0) {
         g_list_sel = (g_list_sel > LIST_PAGE_STEP) ? (g_list_sel - LIST_PAGE_STEP) : 0;
-        draw_track_list();
+        redraw_ui();
     } else if (keycode == VM_KEY_POUND && g_track_count > 0) {
         g_list_sel += LIST_PAGE_STEP;
         if (g_list_sel >= g_track_count) g_list_sel = g_track_count - 1;
-        draw_track_list();
+        redraw_ui();
     } else if (keycode == VM_KEY_RIGHT && g_playing_idx >= 0) {
         g_ui_mode = UI_MODE_PLAYING;
-        draw_now_playing();
+        redraw_ui();
     } else if (keycode == VM_KEY_OK && g_track_count > 0) {
         VMWCHAR full[MAX_PATH_LEN];
         if (g_num_len > 0) {
@@ -1299,6 +1331,6 @@ void handle_keyevt(VMINT event, VMINT keycode) {
             VMUINT resume_ms = load_bookmark_for_path(full, &rec) ? rec.position_ms : 0;
             start_track_at(g_list_sel, resume_ms);
         }
-        draw_now_playing();
+        redraw_ui();
     }
 }
