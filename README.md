@@ -10,7 +10,7 @@ A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subti
 - **Synchronized `.srt` Lyrics & Transcripts:** Automatically loads matching `.srt` files (`track.srt` alongside `track.mp3`) with full UTF-8 support (accented characters, umlauts `ä, ö, ü, ß`), binary-search timestamp seeking, and live 2-line word-wrapped display.
 - **Fast Byte-Sliced Seeking & Exact `HH:MM:SS` Jump:** Instant 4KB MP3 header duration parser (CBR & Xing/Info/VBRI VBR) paired with progressive segment slicing (`2 min` fast jump $\rightarrow$ `15 min` continuous playback) so long audiobooks and podcasts seek in under a second.
 - **Multi-Track Bookmarking:** Automatically saves your exact playback timestamp (`ms`), volume level, and theme across tracks in `E:\t9-player_pos.dat` and resumes where you left off on launch.
-- **Dark & Light Themes:** High-contrast OLED-friendly Dark Mode (default) and Light Mode toggled on the fly.
+- **Dark, Night & Light Themes**: High-contrast Dark Mode (default), warm low-blue **Night Mode** (dim amber on pure black for eye comfort in the dark), and Light Mode cycled on the fly.
 - **Fast T9 / Keypad Navigation:** Type any track number directly in the playlist to jump straight to it, or enter an exact `HH:MM:SS` timestamp in Now Playing.
 
 ## Screenshots
@@ -63,7 +63,7 @@ E:\
 | **7** / **9** | Seek backward / forward |
 | **0** | Open **`HH:MM:SS` Direct Time Jump** overlay |
 | **`*` (Star)** | Toggle `.srt` lyrics/subtitles (**On** / **Off**) |
-| **`#` (Pound)** | Toggle theme (**Dark** / **Light**) |
+| **`#` (Pound)** | Cycle theme (**Dark** $\rightarrow$ **Night** $\rightarrow$ **Light**) |
 | **Left Softkey** or **Left** | Return to **Track List** |
 | **Right Softkey** | Save bookmark and exit |
 
