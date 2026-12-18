@@ -27,6 +27,19 @@
 #define TURN_ON_POWER_SAVING_MODE 0
 #endif
 
+#define RGB565(r, g, b) ((VMUINT16)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | (((b) & 0xF8) >> 3)))
+
+/* Theme states: 0 = Light, 1 = Dark, 2 = Night (Warm Dim Amber) */
+enum {
+    THEME_LIGHT = 0,
+    THEME_DARK  = 1,
+    THEME_NIGHT = 2
+};
+
+/* Warm low-blue amber text for night reading (zero harsh white/blue glare) */
+#define NIGHT_BG_COLOR  RGB565(0, 0, 0)
+#define NIGHT_FG_COLOR  RGB565(136, 88, 24)
+
 /* ---------------- Global State ---------------- */
 VMINT layer_hdl[1];
 static VMUINT8 *buffer = NULL;
@@ -41,7 +54,7 @@ static AudBookmarkRecord g_bm_cache[MAX_BOOKMARKS];
 
 /* UI & Theme State */
 static int g_ui_mode = UI_MODE_LIST;
-static int g_dark_mode = 1;
+static int g_dark_mode = THEME_DARK;
 static int g_folder_mode = FOLDER_AUDIO;
 static int g_keep_screen_on = 0;
 
@@ -102,8 +115,17 @@ static void save_audio_bookmark(void);
  * Theme, Font, Backlight & Path Helpers
  * ============================================================================ */
 
-static VMUINT16 get_bg_color(void) { return g_dark_mode ? VM_COLOR_BLACK : VM_COLOR_WHITE; }
-static VMUINT16 get_fg_color(void) { return g_dark_mode ? VM_COLOR_WHITE : VM_COLOR_BLACK; }
+static VMUINT16 get_bg_color(void) {
+    if (g_dark_mode == THEME_LIGHT) return VM_COLOR_WHITE;
+    if (g_dark_mode == THEME_NIGHT) return NIGHT_BG_COLOR;
+    return VM_COLOR_BLACK;
+}
+
+static VMUINT16 get_fg_color(void) {
+    if (g_dark_mode == THEME_LIGHT) return VM_COLOR_BLACK;
+    if (g_dark_mode == THEME_NIGHT) return NIGHT_FG_COLOR;
+    return VM_COLOR_WHITE;
+}
 
 static VMINT get_line_height(void) {
     VMINT h = vm_graphic_get_character_height();
@@ -153,8 +175,8 @@ static void build_track_full_path(int index, VMWSTR out_path) {
     vm_wstrcat(out_path, g_tracks[index].name);
 }
 
-static const VMWCHAR *get_track_display_name(const VMWCHAR *rel_name) {
-    const VMWCHAR *p = rel_name, *last_slash = NULL;
+static VMWSTR get_track_display_name(VMWSTR rel_name) {
+    VMWSTR p = rel_name, last_slash = NULL;
     for (; *p != 0; p++) {
         if (*p == L'\\' || *p == L'/') last_slash = p + 1;
     }
@@ -903,10 +925,10 @@ static void draw_bar(int y, int h, int text_y, const char *left_ascii, const cha
     }
 }
 
-static void draw_wrapped_ucs2(const VMWCHAR *text, int y, int max_rows, int max_w,
+static void draw_wrapped_ucs2(VMWSTR text, int y, int max_rows, int max_w,
                               int line_h, VMUINT16 color, int word_wrap, int center) {
     VMWCHAR wline[SRT_LINE_MAX_CHARS];
-    int len = vm_wstrlen((VMWSTR)text), pos = 0, row;
+    int len = vm_wstrlen(text), pos = 0, row;
 
     for (row = 0; row < max_rows && pos < len; row++) {
         int take = 1, last_space = -1;
@@ -1130,7 +1152,8 @@ void vm_main(void) {
     }
 
     if (load_bookmark_for_path(NULL, &last_bm)) {
-        g_dark_mode = (last_bm.dark_mode == 0) ? 0 : 1;
+        g_dark_mode = (last_bm.dark_mode >= THEME_LIGHT && last_bm.dark_mode <= THEME_NIGHT)
+                      ? last_bm.dark_mode : THEME_DARK;
         if (last_bm.volume >= 0 && last_bm.volume <= 6) {
             g_volume = last_bm.volume;
             apply_media_audio_profile();
@@ -1245,7 +1268,7 @@ void handle_keyevt(VMINT event, VMINT keycode) {
             g_show_lyrics = !g_show_lyrics;
             redraw_ui();
         } else if (keycode == VM_KEY_POUND) {
-            g_dark_mode = !g_dark_mode;
+            g_dark_mode = (g_dark_mode + 1) % 3;
             g_dirty_save = 1;
             redraw_ui();
         } else if (keycode == VM_KEY_NUM7) {
