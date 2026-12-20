@@ -1,4 +1,5 @@
 #include "t9-player.h"
+#include "vmpromng.h"
 
 #ifndef MRE_SCREEN_START_X
 #define MRE_SCREEN_START_X 0
@@ -161,6 +162,15 @@ static void create_auto_full_path_name(VMWSTR result, VMWSTR fname) {
     vm_ascii_to_ucs2(drv_w, sizeof(drv_w), drv_a);
     vm_wstrcpy(result, drv_w);
     vm_wstrcat(result, fname);
+}
+
+static void launch_reader_app(void) {
+    VMWCHAR rel_w[48];
+    VMWCHAR app_path[MAX_PATH_LEN];
+    save_audio_bookmark();
+    vm_ascii_to_ucs2(rel_w, sizeof(rel_w), "t9-launcher.vxp");
+    create_auto_full_path_name(app_path, rel_w);
+    vm_start_app(app_path, 0, 1);
 }
 
 static void get_folder_prefix(VMWSTR out_dir) {
@@ -1066,7 +1076,7 @@ static void draw_now_playing(void) {
                            My_screen_height - 36, wbuf, vm_wstrlen(wbuf), fg);
     }
 
-    draw_bar(My_screen_height - 17, 17, My_screen_height - 15, "0:Jump", "LSK:List");
+    draw_bar(My_screen_height - 17, 17, My_screen_height - 15, "0:Jump 1:Apps", "LSK:List");
     vm_graphic_flush_layer(layer_hdl, 1);
 }
 
@@ -1194,7 +1204,10 @@ void handle_sysevt(VMINT message, VMINT param) {
             break;
         case VM_MSG_INACTIVE:
             save_audio_bookmark();
-            set_ui_timer(0);
+            /* Keep timer running while T9 Reader is on top so 15m segments & bookmarks stay active */
+            if (g_play_state != PLAY_STATE_PLAYING) {
+                set_ui_timer(0);
+            }
             set_backlight_awake(0);
             if (layer_hdl[0] != -1) { vm_graphic_delete_layer(layer_hdl[0]); layer_hdl[0] = -1; }
             break;
@@ -1264,6 +1277,8 @@ void handle_keyevt(VMINT event, VMINT keycode) {
                 start_track_at(g_playing_idx, g_cur_ms);
             }
             redraw_ui();
+        } else if (keycode == VM_KEY_NUM1) {
+            launch_reader_app();
         } else if (keycode == VM_KEY_STAR) {
             g_show_lyrics = !g_show_lyrics;
             redraw_ui();
