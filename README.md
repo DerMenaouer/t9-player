@@ -2,6 +2,10 @@
 
 A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subtitle/lyrics display and instant time-jump seeking, built in native C for MediaTek MRE Devices including Series 30+ feature phones (tested on the **Nokia 210** and **Nokia 6300 (Clone)** Series 30+, MRE SDK V3.0.00).
 
+## Credits
+* Built upon the MediaTek MRE application boilerplate from **[RDZDX/textvp_v2](https://github.com/RDZDX/textvp_v2)** by RDZDX.
+* The audio player engine, playlist navigation, playback state persistence, UI, and themes in `t9-player` were written by [DerMenaouer](https://github.com/DerMenaouer).
+
 ## Download
 - **Download [`t9-player.vxp`](https://github.com/DerMenaouer/t9-player/raw/refs/heads/main/t9-player.vxp)** — Before running it on a Series 30+ phone, get your SIM card's IMSI number (from SIM Card Info Android App) then sign the `.vxp` with it in [vxpatch](https://vxpatch.luxferre.top/), then copy the patched file directly to your microSD card (`E:\Apps\t9-player.vxp`) and launch from your phone's file manager or Apps menu.
 
