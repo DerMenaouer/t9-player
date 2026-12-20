@@ -57,6 +57,7 @@ E:\
 ### 2. Now Playing Mode
 | Key | Action |
 | :--- | :--- |
+| **1** | **Go to Apps while listening** ( **If you have t9-launcher.vxp on SD card (`E:\`)** ) |
 | **OK** or **5** | **Play** / **Pause** |
 | **Up** / **Down** | Volume **Up** / **Down** (`0` – `6`) |
 | **4** / **6** | Previous / Next track |
