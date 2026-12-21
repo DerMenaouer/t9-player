@@ -195,6 +195,25 @@ static VMWSTR get_track_display_name(VMWSTR rel_name) {
     return (last_slash && *last_slash != 0) ? last_slash : rel_name;
 }
 
+static void format_short_track_title(VMWSTR out_w, int max_chars) {
+    int len = vm_wstrlen(g_cur_title);
+    int copy_len;
+    if (max_chars <= 0) return;
+    if (len >= 4 && g_cur_title[len - 4] == L'.' &&
+        (g_cur_title[len - 3] == L'm' || g_cur_title[len - 3] == L'M') &&
+        (g_cur_title[len - 2] == L'p' || g_cur_title[len - 2] == L'P') &&
+        g_cur_title[len - 1] == L'3') {
+        len -= 4;
+    }
+    if (len <= 0) {
+        vm_ascii_to_ucs2(out_w, (max_chars + 1) * sizeof(VMWCHAR), "T9 PLAYER");
+        return;
+    }
+    copy_len = (len > max_chars) ? max_chars : len;
+    vm_wstrncpy(out_w, g_cur_title, copy_len);
+    out_w[copy_len] = 0;
+}
+
 static void format_hms(VMUINT ms, char *out_buf) {
     VMUINT s = ms / 1000U;
     VMUINT h = s / 3600U;
@@ -926,15 +945,53 @@ static void draw_centered_ascii(int y, const char *str, VMUINT16 color) {
                        y, wbuf, vm_wstrlen(wbuf), color);
 }
 
-static void draw_bar(int y, int h, int text_y, const char *left_ascii, const char *right_ascii) {
+static void draw_bar_w(int y, int h, int text_y, VMWSTR left_w, const char *right_ascii) {
     VMUINT16 bg = get_bg_color(), fg = get_fg_color();
     vm_graphic_fill_rect(buffer, 0, y, My_screen_width, h, fg, fg);
-    draw_ascii_at(MARGIN_LEFT, text_y, left_ascii, bg);
+    if (left_w && left_w[0]) {
+        vm_graphic_textout(buffer, MARGIN_LEFT, text_y, left_w, vm_wstrlen(left_w), bg);
+    }
     if (right_ascii && right_ascii[0]) {
         VMWCHAR wbuf[64];
         vm_ascii_to_ucs2(wbuf, sizeof(wbuf), (VMSTR)right_ascii);
         vm_graphic_textout(buffer, My_screen_width - MARGIN_RIGHT - vm_graphic_get_string_width(wbuf),
                            text_y, wbuf, vm_wstrlen(wbuf), bg);
+    }
+}
+
+static void draw_bar(int y, int h, int text_y, const char *left_ascii, const char *right_ascii) {
+    VMWCHAR lw[64];
+    lw[0] = 0;
+    if (left_ascii && left_ascii[0]) {
+        vm_ascii_to_ucs2(lw, sizeof(lw), (VMSTR)left_ascii);
+    }
+    draw_bar_w(y, h, text_y, lw, right_ascii);
+}
+
+static void draw_state_icon(int x, int y, VMUINT16 color) {
+    int r;
+    if (g_is_seeking) {
+        /* Hourglass (9x13) */
+        vm_graphic_line(buffer, x, y, x + 8, y, color);
+        vm_graphic_line(buffer, x, y + 12, x + 8, y + 12, color);
+        for (r = 0; r < 6; r++) {
+            vm_graphic_line(buffer, x + 1 + r / 2, y + 1 + r, x + 7 - r / 2, y + 1 + r, color);
+            vm_graphic_line(buffer, x + 1 + r / 2, y + 11 - r, x + 7 - r / 2, y + 11 - r, color);
+        }
+    } else if (g_play_state == PLAY_STATE_PLAYING) {
+        /* Pause bars || (9x11) shown while playing */
+        vm_graphic_fill_rect(buffer, x, y + 1, 3, 11, color, color);
+        vm_graphic_fill_rect(buffer, x + 6, y + 1, 3, 11, color, color);
+    } else if (g_play_state == PLAY_STATE_PAUSED || g_play_state == PLAY_STATE_INTERRUPTED) {
+        /* Play triangle |> (7x13) shown while paused */
+        for (r = 0; r < 6; r++) {
+            vm_graphic_line(buffer, x, y + r, x + r, y + r, color);
+            vm_graphic_line(buffer, x, y + 12 - r, x + r, y + 12 - r, color);
+        }
+        vm_graphic_line(buffer, x, y + 6, x + 6, y + 6, color);
+    } else {
+        /* Stop square [] (10x10) */
+        vm_graphic_fill_rect(buffer, x, y + 1, 10, 10, color, color);
     }
 }
 
@@ -1025,13 +1082,12 @@ static void draw_now_playing(void) {
     VMINT line_h = get_line_height();
     int max_w = My_screen_width - MARGIN_LEFT - MARGIN_RIGHT;
     int lyrics_on = (g_has_srt && g_show_lyrics);
-    int time_y = lyrics_on ? (My_screen_height / 2 - 34) : (My_screen_height / 2 - 6);
+    int time_y = lyrics_on ? (My_screen_height / 2 - 58) : (My_screen_height / 2 - 14);
     int bar_y = time_y + 40;
-    const char *state_str = g_is_seeking ? "SEEKING..." :
-                            (g_play_state == PLAY_STATE_PLAYING) ? "PLAYING" :
-                            (g_play_state == PLAY_STATE_PAUSED) ? "PAUSED" :
-                            (g_play_state == PLAY_STATE_INTERRUPTED) ? "CALL HOLD" : "STOPPED";
     char hdr_r[16], cur_s[16], dur_s[16], info_s[48];
+    VMWCHAR hdr_l_w[20], wcur[32];
+    int icon_w = g_is_seeking ? 9 : ((g_play_state == PLAY_STATE_PAUSED || g_play_state == PLAY_STATE_INTERRUPTED) ? 7 : 9);
+    int icon_gap = 7, cur_w, block_x;
 
     sync_current_time();
     if (lyrics_on) update_srt_for_time(g_cur_ms);
@@ -1039,15 +1095,19 @@ static void draw_now_playing(void) {
     vm_font_set_font_size(VM_SMALL_FONT);
     vm_graphic_fill_rect(buffer, 0, 0, My_screen_width, My_screen_height, bg, bg);
 
+    format_short_track_title(hdr_l_w, 15);
     format_sys_clock(hdr_r);
-    draw_bar(0, line_h + 4, 2, state_str, hdr_r);
-    draw_wrapped_ucs2(g_cur_title, line_h + 10, lyrics_on ? 2 : 3, max_w, line_h, fg, 0, 0);
+    draw_bar_w(0, line_h + 4, 2, hdr_l_w, hdr_r);
 
     format_hms(g_cur_ms, cur_s);
     format_hms(g_dur_ms, dur_s);
 
     vm_font_set_font_size(VM_LARGE_FONT);
-    draw_centered_ascii(time_y, cur_s, fg);
+    vm_ascii_to_ucs2(wcur, sizeof(wcur), cur_s);
+    cur_w = vm_graphic_get_string_width(wcur);
+    block_x = (My_screen_width - (icon_w + icon_gap + cur_w)) / 2;
+    draw_state_icon(block_x, time_y + 4, fg);
+    vm_graphic_textout(buffer, block_x + icon_w + icon_gap, time_y, wcur, vm_wstrlen(wcur), fg);
 
     vm_font_set_font_size(VM_SMALL_FONT);
     sprintf(info_s, "/ %s", dur_s);
@@ -1061,7 +1121,7 @@ static void draw_now_playing(void) {
     }
 
     if (lyrics_on) {
-        int lyr_y = bar_y + 14, lyr_h = (line_h * 2) + 8;
+        int lyr_y = bar_y + 38, lyr_h = (line_h * 2) + 8;
         vm_graphic_line(buffer, MARGIN_LEFT, lyr_y, My_screen_width - MARGIN_RIGHT, lyr_y, fg);
         vm_graphic_line(buffer, MARGIN_LEFT, lyr_y + lyr_h, My_screen_width - MARGIN_RIGHT, lyr_y + lyr_h, fg);
         if (g_srt_cue_valid && g_cur_ms >= g_srt_cue_start_ms && g_cur_ms <= g_srt_cue_end_ms && g_srt_line[0] != 0) {
