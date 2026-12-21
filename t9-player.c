@@ -8,10 +8,12 @@
 #define MRE_SCREEN_START_Y 0
 #endif
 
-/* Fast 2-min slice (~1.9 MB) on manual jump -> ~0.6s start;
- * 15-min slice (~14 MB) on auto-continue -> uninterrupted long listening */
+/* <= 14 MB: Copy remainder in one shot on seek/resume -> zero mid-song cuts;
+ * >  14 MB: Fast 2-min slice (~1.9 MB) on manual jump -> ~0.6s start,
+ *           then 15-min slice (~14 MB) on auto-continue */
 #define SEG_FAST_MS         (2U * 60U * 1000U)
 #define SEG_LONG_MS         (15U * 60U * 1000U)
+#define SINGLE_SLICE_MAX_B  (14U * 1024U * 1024U)
 #define COPY_IO_BUF_SIZE    8192
 #define SRT_IO_BUF_SIZE     2048
 #define SRT_LINE_MAX_CHARS  128
@@ -692,7 +694,7 @@ static void scan_current_folder(void) {
 }
 
 /* ============================================================================
- * Progressive Segment Playback (2m Fast Jump -> 15m Continuous Listening)
+ * Progressive Segment Playback (<=14MB Full Remainder, >14MB 2m->15m Chain)
  * ============================================================================ */
 
 static void audio_play_cb(VMINT result);
@@ -779,11 +781,12 @@ static VMINT start_segment_slice(VMUINT target_ms, VMUINT exact_byte, VMUINT sli
 }
 
 static VMINT start_dsp_at_target(VMUINT target_ms) {
+    VMUINT slice_ms = (g_mp3_file_size <= SINGLE_SLICE_MAX_B) ? SEG_LONG_MS : SEG_FAST_MS;
     vm_audio_stop(NULL);
     g_using_seg_file = 0;
     g_seg_base_ms = 0;
     g_seg_end_byte = 0;
-    return (target_ms == 0) ? play_file_from_zero(g_cur_path) : start_segment_slice(target_ms, 0, SEG_FAST_MS);
+    return (target_ms == 0) ? play_file_from_zero(g_cur_path) : start_segment_slice(target_ms, 0, slice_ms);
 }
 
 static void resume_or_restart_current(void) {
@@ -1136,10 +1139,29 @@ static void stop_and_exit(void) {
     vm_exit_app();
 }
 
+static int path_is_in_podcasts(const VMWCHAR *path) {
+    int i;
+    for (i = 0; path[i] != 0; i++) {
+        if ((path[i] == L'\\' || path[i] == L'/') &&
+            (path[i + 1] == L'P' || path[i + 1] == L'p') &&
+            (path[i + 2] == L'o' || path[i + 2] == L'O') &&
+            (path[i + 3] == L'd' || path[i + 3] == L'D') &&
+            (path[i + 4] == L'c' || path[i + 4] == L'C') &&
+            (path[i + 5] == L'a' || path[i + 5] == L'A') &&
+            (path[i + 6] == L's' || path[i + 6] == L'S') &&
+            (path[i + 7] == L't' || path[i + 7] == L'T') &&
+            (path[i + 8] == L's' || path[i + 8] == L'S') &&
+            (path[i + 9] == L'\\' || path[i + 9] == L'/')) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void vm_main(void) {
     AudBookmarkRecord last_bm;
     VMWCHAR seg_name[24], full[MAX_PATH_LEN];
-    int i;
+    int has_bm, i;
 
     layer_hdl[0] = -1;
     My_screen_width = vm_graphic_get_screen_width();
@@ -1155,19 +1177,24 @@ void vm_main(void) {
     vm_audio_terminate_background_play();
     apply_media_audio_profile();
 
-    scan_current_folder();
-    if (g_track_count == 0) {
-        g_folder_mode = FOLDER_PODCASTS;
-        scan_current_folder();
-    }
-
-    if (load_bookmark_for_path(NULL, &last_bm)) {
+    has_bm = load_bookmark_for_path(NULL, &last_bm);
+    if (has_bm) {
         g_dark_mode = (last_bm.dark_mode >= THEME_LIGHT && last_bm.dark_mode <= THEME_NIGHT)
                       ? last_bm.dark_mode : THEME_DARK;
         if (last_bm.volume >= 0 && last_bm.volume <= 6) {
             g_volume = last_bm.volume;
             apply_media_audio_profile();
         }
+        g_folder_mode = path_is_in_podcasts(last_bm.file_path) ? FOLDER_PODCASTS : FOLDER_AUDIO;
+    }
+
+    scan_current_folder();
+    if (g_track_count == 0) {
+        g_folder_mode = (g_folder_mode == FOLDER_AUDIO) ? FOLDER_PODCASTS : FOLDER_AUDIO;
+        scan_current_folder();
+    }
+
+    if (has_bm) {
         for (i = 0; i < g_track_count; i++) {
             build_track_full_path(i, full);
             if (vm_wstrcmp(full, last_bm.file_path) == 0) {
@@ -1180,6 +1207,7 @@ void vm_main(void) {
                 if (g_dur_ms == 0) g_dur_ms = last_bm.duration_ms;
                 init_srt_for_current_track();
                 g_play_state = PLAY_STATE_PAUSED;
+                g_ui_mode = UI_MODE_PLAYING;
                 break;
             }
         }
