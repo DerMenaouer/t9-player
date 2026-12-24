@@ -1,25 +1,24 @@
 # t9-player
 
-A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subtitle/lyrics display and instant time-jump seeking, built in native C for MediaTek MRE Devices including Series 30+ feature phones (tested on the **Nokia 210** and **Nokia 6300 (Clone)** Series 30+, MRE SDK V3.0.00).
+A lightweight, offline MP3 audio & podcast player with solid time-jump seeking, built in native C for MediaTek MRE Devices including Series 30+ feature phones (tested on the **Nokia 210** and **Nokia 6300 (Clone)** Series 30+, MRE SDK V3.0.00).
 
 ## Credits
 * Built upon the MediaTek MRE application boilerplate from **[RDZDX/textvp_v2](https://github.com/RDZDX/textvp_v2)** by RDZDX.
-* The audio player engine, playlist navigation, playback state persistence, UI, and themes in `t9-player` were written by [DerMenaouer](https://github.com/DerMenaouer).
+* The audio player engine, playlist navigation, playback state persistence, UI, and themes in `t9-player` were written by [DerMenaouer](https://github.com/DerMenaouer) using Gemini.
 
 ## Download
 - **Download [`t9-player.vxp`](https://github.com/DerMenaouer/t9-player/raw/refs/heads/main/t9-player.vxp)** — Before running it on a Series 30+ phone, get your SIM card's IMSI number (from SIM Card Info Android App) then sign the `.vxp` with it in [vxpatch](https://vxpatch.luxferre.top/), then copy the patched file directly to your microSD card (`E:\Apps\t9-player.vxp`) and launch from your phone's file manager or Apps menu.
 
 ## Top Features
 - **Dual Library Folders (`Audio` & `Podcasts`):** Recursively scans `E:\Audio\` and `E:\Podcasts\` (including subfolders), sorts tracks alphabetically, and switches between libraries with one keypress.
-- **Synchronized `.srt` Lyrics & Transcripts:** Automatically loads matching `.srt` files (`track.srt` alongside `track.mp3`) with full UTF-8 support (accented characters, umlauts `ä, ö, ü, ß`), binary-search timestamp seeking, and live 2-line word-wrapped display.
-- **Fast Byte-Sliced Seeking & Exact `HH:MM:SS` Jump:** Instant 4KB MP3 header duration parser (CBR & Xing/Info/VBRI VBR) paired with progressive segment slicing (`2 min` fast jump $\rightarrow$ `15 min` continuous playback) so long audiobooks and podcasts seek in under a second.
+- **Solid Seeking & Exact `HH:MM:SS` Jump:** Instant for short duration MP3s and and bearable for long audiobooks and podcasts.
 - **Multi-Track Bookmarking:** Automatically saves your exact playback timestamp (`ms`), volume level, and theme across tracks in `E:\t9-player_pos.dat` and resumes where you left off on launch.
 - **Dark, Night & Light Themes**: High-contrast Dark Mode (default), warm low-blue **Night Mode** (dim amber on pure black for eye comfort in the dark), and Light Mode cycled on the fly.
 - **Fast T9 / Keypad Navigation:** Type any track number directly in the playlist to jump straight to it, or enter an exact `HH:MM:SS` timestamp in Now Playing.
 
 ## Screenshots
 
-| Track List (`E:\Audio` / `E:\Podcasts`), Now Playing & Synced `.srt` Lyrics |
+| Track List (`E:\Audio` / `E:\Podcasts`) and Now Playing |
 | :---: | 
 | ![Track List](listen.png) |
 
@@ -30,7 +29,7 @@ A lightweight, offline MP3 audio & podcast player with synchronized `.srt` subti
 
 ## SD Card Folder Structure
 
-Place the compiled `.vxp` app and your `.mp3` / `.srt` files on your microSD card (`E:\`) as follows:
+Place the compiled `.vxp` app and your `.mp3` files on your microSD card (`E:\`) as follows:
 
 ```text
 E:\
@@ -39,11 +38,9 @@ E:\
 ├── t9-player_pos.dat          # Auto-generated playback bookmark database
 ├── t9-player_seg.mp3          # Auto-generated temporary seek slice (do not delete while playing)
 ├── Audio\                     # Music & audio tracks (supports subfolders)
-│   ├── song.mp3
-│   └── song.srt               # Optional synchronized lyrics/subtitles
+│   └── song.mp3
 └── Podcasts\                  # Podcasts & audiobooks (supports subfolders)
-    ├── episode_01.mp3
-    └── episode_01.srt         # Optional synchronized transcript
+    └── episode_01.mp3
 ```
 ## Keybinds
 
@@ -67,7 +64,6 @@ E:\
 | **4** / **6** | Previous / Next track |
 | **7** / **9** | Seek backward / forward |
 | **0** | Open **`HH:MM:SS` Direct Time Jump** overlay |
-| **`*` (Star)** | Toggle `.srt` lyrics/subtitles (**On** / **Off**) |
 | **`#` (Pound)** | Cycle theme (**Dark** $\rightarrow$ **Night** $\rightarrow$ **Light**) |
 | **Left Softkey** or **Left** | Return to **Track List** |
 | **Right Softkey** | Save bookmark and exit |
