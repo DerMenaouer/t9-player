@@ -21,8 +21,7 @@
 #define MAX_FILENAME_LEN    96
 #define MAX_PATH_LEN        128
 #define LIST_PAGE_STEP      10
-#define SEEK_STEP_MS        30000U       /* 30 seconds for * and # */
-#define FEED_CHUNK_BYTES    (16 * 1024)  /* 16 KB ring-buffer feed packet (~1ms SD read) */
+#define SEEK_STEP_MS        30000U       /* 30 seconds for 7 and 9 */
 
 /* 3-Mode UI State Machine */
 #define UI_MODE_LIST        0
@@ -34,10 +33,6 @@
 #define PLAY_STATE_PLAYING      1
 #define PLAY_STATE_PAUSED       2
 #define PLAY_STATE_INTERRUPTED  3
-
-/* Output Routing Modes */
-#define OUT_MODE_AUTO       0
-#define OUT_MODE_SPEAKER    1
 
 /* Folder Presets */
 #define FOLDER_AUDIO        0   /* E:\Audio\ */
